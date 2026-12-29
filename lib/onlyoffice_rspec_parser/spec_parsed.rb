@@ -20,19 +20,19 @@ module OnlyofficeRspecParser
 
     # Search node for it
     # @param [Parser::AST:Node] node for find
+    # @param [Boolean] after_expect whether a parent group checks each example
     # @return [Array<Object>] nodes
-    def search_node_for_it(node)
-      nodes = []
-      node.children.each do |child|
-        next unless child.is_a?(Parser::AST::Node)
-
+    def search_node_for_it(node, after_expect: false)
+      children = node.children.grep(Parser::AST::Node)
+      # A hook applies even to examples declared before it in the same group.
+      after_expect ||= node.type == :begin && children.any? { |child| after_expect?(child) }
+      children.flat_map do |child|
         if child.to_s.start_with?("(send nil :it\n")
-          nodes << ItParsed.new(node, file)
+          ItParsed.new(node, file, after_expect: after_expect)
         else
-          nodes += search_node_for_it(child)
+          search_node_for_it(child, after_expect: after_expect)
         end
       end
-      nodes
     end
 
     # @return [Nothing] find specs without expect
@@ -48,6 +48,24 @@ module OnlyofficeRspecParser
           OnlyofficeLoggerHelper.log("There is no expect in #{current_it}")
         end
       end
+    end
+
+    private
+
+    def after_expect?(node)
+      return false unless node.type == :block
+
+      call = node.children.first
+      return false unless call.type == :send && call.children.first(2) == [nil, :after]
+
+      args = call.children.drop(2)
+      return false unless args.empty? || (args.one? && example_scope?(args.first))
+
+      ItParsed.expect_in_block?(node)
+    end
+
+    def example_scope?(argument)
+      argument.type == :sym && %i[each example].include?(argument.children.first)
     end
   end
 end

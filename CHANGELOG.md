@@ -13,6 +13,7 @@
 
 ### Fixes
 
+* Recognize expectations in per-example `after` hooks in `ItParsed#include_expect?`
 * Fix missing `rubocop-rake` in `.rubocop.yml`
 * Run `rubocop` in CI through `bundle exec`
 
